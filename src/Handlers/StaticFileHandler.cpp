@@ -14,7 +14,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static std::string resolveFilePath( const LocationConfig & loc, const std::string & requestPath ) {
+std::string resolveFilePath( const LocationConfig & loc, const std::string & requestPath ) {
 	const std::string leftover = requestPath.substr( loc.getPath().size() );
 	const std::string & root = loc.getRoot();
 

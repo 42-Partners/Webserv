@@ -1,5 +1,6 @@
 #include "Handlers/CgiHandler.hpp"
 #include "Handlers/ErrorHandler.hpp"
+#include "Handlers/StaticFileHandler.hpp"
 #include "Logger/Logger.hpp"
 
 #include <cerrno>
@@ -18,7 +19,7 @@
 static HttpResponse executeCgi(const HttpRequest& req, const std::string& scriptPath, int serverPort, const std::string& serverName);
 
 HttpResponse handleCgi(const HttpRequest & request, const ServerConfig & config, const LocationConfig & loc) {
-    std::string scriptPath = loc.getRoot() + request.getPath();
+    std::string scriptPath = resolveFilePath(loc, request.getPath());
 
 		struct stat buffer;
 		if (stat(scriptPath.c_str(), &buffer) != 0 || !S_ISREG(buffer.st_mode))

@@ -133,7 +133,7 @@ static HttpResponse route( const HttpRequest & request, const ServerConfig & con
 		return response;
 	}
 
-	if ( isCgiRequest(request.getPath(), *loc) )
+	if ( request.getMethod() == "POST" && isCgiRequest(request.getPath(), *loc) )
 		return handleCgi( request, config, *loc );
 
 	switch ( methodFromString( request.getMethod() ) ) {
