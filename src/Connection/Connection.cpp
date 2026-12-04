@@ -132,7 +132,7 @@ const ServerConfig& Connection::getServerConfig() const
 }
 
 
-std::string Connection::getRawResponse()
+std::string Connection::getRawResponse() //!get só retorna algo, nao decide e define nada. Isso ja deve estar definido antes de chamar essa função
 {
 	if (_bytesSent == 0 && _connectionState == READY_TO_CLOSE) {
 		_httpResponse.setKeepAlive(false);

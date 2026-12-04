@@ -138,7 +138,7 @@ static void queueResponse(Connection* conn, bool peerClosed) {
 		&& response.getStatusCode() < 500;
 
 	response.setKeepAlive(keepAlive);
-	response.setHeader("Connection", keepAlive ? "keep-alive" : "close");
+	response.setHeader("Connection", keepAlive ? "keep-alive" : "close"); //! isso ja vem da resposta. Aqui so vale se algo do seu processo finalizar a conexão
 	conn->setHttpResponse(response);
 }
 
@@ -296,7 +296,7 @@ void ServerManager::run() {
 						connection->second->getState() == KEEP_ALIVE_WAIT
 						|| connection->second->getState() == READY_TO_CLOSE;
 					if (responsePending && ((revents & POLLOUT) || (revents & POLLHUP))) {
-						_handleConnectionWrite(fd, i);
+						_handleConnectionWrite(fd, i); //! serialize() roda a cada POLLOUT; serializar uma vez e guardar na Connection; cada chamada só envia a partir do _bytesSent.
 					}
 					if (_connections.find(fd) != _connections.end())
 						++i;

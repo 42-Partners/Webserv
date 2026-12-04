@@ -105,6 +105,9 @@ void ServerConfig::addLocation(const LocationConfig& location) {
 }
 
 const LocationConfig * ServerConfig::resolveLocation( const std::string & requestPath ) const {
+	if ( requestPath.empty() )
+		return NULL;
+		
 	const LocationConfig * loc = NULL;
 
 	size_t bestSize = 0;
