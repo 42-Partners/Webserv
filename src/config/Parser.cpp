@@ -125,8 +125,21 @@ void parse_location(LocationConfig &loc, std::string name, std::vector<std::stri
         loc.setUploadPath(args[0]);
     } 
     else if (name == "cgi_extension") {
-        if (args.empty()) throw std::runtime_error("Syntax Error: 'cgi_extension' expects at least 1 argument.");
+        if (args.empty() || args.size() > 2)
+            throw std::runtime_error("Syntax Error: 'cgi_extension' expects an extension and an optional CGI executable.");
         loc.setCgiExtension(args[0]);
+        if (args.size() == 2)
+            loc.setCgiPath(args[1]);
+    }
+    else if (name == "cgi_path") {
+        if (args.size() != 1)
+            throw std::runtime_error("Syntax Error: 'cgi_path' expects exactly 1 argument.");
+        loc.setCgiPath(args[0]);
+    }
+    else if (name == "client_max_body_size") {
+        if (args.size() != 1)
+            throw std::runtime_error("Syntax Error: 'client_max_body_size' expects exactly 1 argument.");
+        loc.setMaxBodySize(parse_body_size(args[0]));
     } 
     else if (name == "index") {
         if (args.size() != 1) throw std::runtime_error("Syntax Error: 'index' expects 1 argument.");
