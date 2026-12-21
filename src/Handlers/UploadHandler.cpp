@@ -18,7 +18,11 @@ static std::string extractBoundary(const std::string& contentType);
 HttpResponse handlePost(const HttpRequest &req, const ServerConfig & config, const LocationConfig &loc) {
     std::cout << "[INFO] handlePost: " << req.getPath() << std::endl; // debug test retira
     if (loc.getUploadPath().empty())
-        return handleError(config, STATUS_INTERNAL_SERVER_ERROR);
+    {
+        HttpResponse response;
+        response.setStatus(STATUS_OK);
+        return response;
+    }
 
     std::string contentType = req.getHeader("Content-Type");
     if (contentType.find("multipart/form-data") == std::string::npos) 

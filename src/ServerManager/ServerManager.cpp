@@ -19,6 +19,11 @@
 #include "Utils/Utils.hpp"
 
 static void prepareRequest(Connection* conn, const std::vector<ServerConfig>& configs) {
+	HttpRequest& request = conn->getRequest();
+	if (request.getState() != HttpRequest::PARSING_REQUEST_LINE
+		&& request.getState() != HttpRequest::PARSING_HEADERS)
+		return;
+
 	const ServerConfig& activeConfig = conn->getServerConfig();
 	const ServerConfig* defaultConfig = &activeConfig;
 	for (size_t i = 0; i < configs.size(); ++i) {
@@ -74,7 +79,54 @@ static void prepareRequest(Connection* conn, const std::vector<ServerConfig>& co
 	}
 
 	conn->setServerConfig(selectedConfig);
-	conn->getRequest().setMaxBodySize(selectedConfig->getClientMaxBodySize());
+	request.setMaxBodySize(selectedConfig->getClientMaxBodySize());
+}
+
+static void feedRequest(Connection* conn, const std::vector<ServerConfig>& configs) {
+	HttpRequest& request = conn->getRequest();
+	std::string& buffer = conn->getReadBuffer();
+	request.feed(buffer);
+
+	HttpRequest::ParsingState state = request.getState();
+	if (state != HttpRequest::HEADERS_PARSED
+		&& state != HttpRequest::FINISHING_HEADERS)
+		return;
+
+	const ServerConfig& activeConfig = conn->getServerConfig();
+	const ServerConfig* selectedConfig = &activeConfig;
+	std::string host = toLower(trim(request.getHeader("host")));
+	if (!host.empty() && host[0] != '[') {
+		size_t portSeparator = host.find(':');
+		if (portSeparator != std::string::npos)
+			host.erase(portSeparator);
+	}
+
+	bool matchedConfig = false;
+	for (size_t i = 0; i < configs.size(); ++i) {
+		if (configs[i].getHost() != activeConfig.getHost()
+			|| configs[i].getPort() != activeConfig.getPort())
+			continue;
+
+		const std::vector<std::string>& names = configs[i].getServerNames();
+		for (size_t j = 0; j < names.size(); ++j) {
+			if (toLower(names[j]) == host) {
+				selectedConfig = &configs[i];
+				matchedConfig = true;
+				break;
+			}
+		}
+		if (matchedConfig)
+			break;
+	}
+
+	conn->setServerConfig(selectedConfig);
+	request.setMaxBodySize(selectedConfig->getClientMaxBodySize());
+
+	const LocationConfig* location = selectedConfig->resolveLocation(request.getPath());
+	if (location && location->hasMaxBodySize())
+		request.setMaxBodySize(location->getMaxBodySize());
+
+	request.feed(buffer);
 }
 
 static void queueResponse(Connection* conn, bool peerClosed) {
@@ -86,7 +138,7 @@ static void queueResponse(Connection* conn, bool peerClosed) {
 		&& response.getStatusCode() < 500;
 
 	response.setKeepAlive(keepAlive);
-	response.setHeader("Connection", keepAlive ? "keep-alive" : "close");
+	response.setHeader("Connection", keepAlive ? "keep-alive" : "close"); //! isso ja vem da resposta. Aqui so vale se algo do seu processo finalizar a conexão
 	conn->setHttpResponse(response);
 }
 
@@ -244,7 +296,7 @@ void ServerManager::run() {
 						connection->second->getState() == KEEP_ALIVE_WAIT
 						|| connection->second->getState() == READY_TO_CLOSE;
 					if (responsePending && ((revents & POLLOUT) || (revents & POLLHUP))) {
-						_handleConnectionWrite(fd, i);
+						_handleConnectionWrite(fd, i); //! serialize() roda a cada POLLOUT; serializar uma vez e guardar na Connection; cada chamada só envia a partir do _bytesSent.
 					}
 					if (_connections.find(fd) != _connections.end())
 						++i;
@@ -367,7 +419,7 @@ void ServerManager::_handleConnectionRead(int connectionFd, size_t pollIndex) {
 
 	conn->getReadBuffer().append(accumulatedData);
 	prepareRequest(conn, _serverConfigs);
-	conn->getRequest().feed(conn->getReadBuffer());
+	feedRequest(conn, _serverConfigs);
 
 	HttpRequest::ParsingState state = conn->getRequest().getState();
 	if (state == HttpRequest::REQUEST_COMPLETE || state == HttpRequest::REQUEST_ERROR) {
@@ -409,7 +461,7 @@ void ServerManager::_handleConnectionWrite(int connectionFd, size_t pollIndex) {
 
 		conn->resetForNextRequest();
 		prepareRequest(conn, _serverConfigs);
-		conn->getRequest().feed(conn->getReadBuffer());
+		feedRequest(conn, _serverConfigs);
 		HttpRequest::ParsingState state = conn->getRequest().getState();
 		if (state == HttpRequest::REQUEST_COMPLETE || state == HttpRequest::REQUEST_ERROR) {
 			queueResponse(conn, false);

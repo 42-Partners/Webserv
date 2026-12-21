@@ -6,14 +6,14 @@
 #include <sstream>
 
 static bool loadErrorPage( const std::string & path, std::string & page );
-static std::string errorPageBody( int errorCode, const ServerConfig & config );
-static std::string resolveErrorPagePath( const std::string & errorUri, const ServerConfig & config );
+static std::string errorPageBody( const ServerConfig & config, int errorCode );
+static std::string resolveErrorPagePath( const ServerConfig & config, const std::string & errorUri );
 
 HttpResponse handleError( const ServerConfig & config, int error ) {
 	HttpResponse response;
 
 	response.setStatus( error );
-	response.setBody( errorPageBody( error, config ) );
+	response.setBody( errorPageBody( config, error ) );
 
 	if ( error >= 500 )
 		response.setKeepAlive( false );
@@ -43,12 +43,12 @@ static bool loadErrorPage( const std::string & path, std::string & page ) {
 	return true;
 }
 
-static std::string errorPageBody( int errorCode, const ServerConfig & config ) {
+static std::string errorPageBody( const ServerConfig & config, int errorCode ) {
 	const std::map<int, std::string> & errorPages = config.getErrorPages();
 	std::map<int, std::string>::const_iterator it = errorPages.find( errorCode );
 
 	if ( it != errorPages.end() ) {
-		std::string fullPath = resolveErrorPagePath( it->second, config );
+		std::string fullPath = resolveErrorPagePath( config, it->second );
 		std::string page;
 		if ( loadErrorPage( fullPath, page ) )
 			return page;
@@ -57,26 +57,17 @@ static std::string errorPageBody( int errorCode, const ServerConfig & config ) {
 	return defaultErrorPage( errorCode );
 }
 
-static std::string resolveErrorPagePath( const std::string & errorUri, const ServerConfig & config ) {
-	if ( errorUri.empty() )
+static std::string resolveErrorPagePath( const ServerConfig & config, const std::string & errorUri ) {
+	const LocationConfig * loc = config.resolveLocation( errorUri );
+	if ( !loc )
 		return "";
 
-	if ( errorUri.compare( 0, 2, "./" ) == 0 )
-		return errorUri;
+	std::string root = loc->getRoot();
 
-	std::string root = "./www";
-	const std::vector<LocationConfig> & locations = config.getLocations();
-	for ( size_t i = 0; i < locations.size(); ++i ) {
-		if ( locations[i].getPath() == "/" && !locations[i].getRoot().empty() ) {
-			root = locations[i].getRoot();
-			break;
-		}
-	}
+	if ( root.empty() ) return "";
 
 	if ( root[root.size() - 1] == '/' && errorUri[0] == '/' )
 		return root + errorUri.substr( 1 );
-	if ( errorUri[0] != '/' )
-		return root + "/" + errorUri;
 
 	return root + errorUri;
 }
